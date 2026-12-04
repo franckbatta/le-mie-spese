@@ -1,4 +1,4 @@
-const CODICE_PRO = 'SPESE2026';
+const CODICE_PRO = 'SPESE1966';
 const GIORNI_PROVA = 14;
 const MAX_MOV_FREE = 10;
 
