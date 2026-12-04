@@ -1,4 +1,4 @@
-const CODICE_PRO = 'SPESE1966'; // <-- Puoi cambiare qui il tuo codice segreto
+const CODICE_PRO = 'SPESE2026';
 const GIORNI_PROVA = 14;
 const MAX_MOV_FREE = 10;
 
@@ -31,6 +31,7 @@ let tab = 'riepilogo';
 let meseCorrente = new Date().getMonth();
 let annoCorrente = new Date().getFullYear();
 let tipoSelezionato = 'Uscita';
+let idModifica = null;
 
 if (state.dark) document.body.classList.add('dark');
 document.getElementById('btnTema').textContent = state.dark ? '☀️' : '🌙';
@@ -47,13 +48,9 @@ function sbloccaConCodice(inputId) {
   const el = document.getElementById(inputId);
   const val = (el ? el.value : prompt('Inserisci il codice di attivazione:') || '').trim().toUpperCase();
   if (val === CODICE_PRO) {
-    state.pro = true;
-    salvaState();
-    alert('✅ Versione Completa sbloccata per sempre!');
-    render();
-  } else if (val) {
-    alert('❌ Codice non valido.');
-  }
+    state.pro = true; salvaState();
+    alert('✅ Versione Completa sbloccata per sempre!'); render();
+  } else if (val) { alert('❌ Codice non valido.'); }
 }
 function toggleTema() {
   state.dark = !state.dark;
@@ -77,7 +74,6 @@ function calcolaSaldi() {
   });
   return saldi;
 }
-
 function cambiaMese(delta) {
   meseCorrente += delta;
   if (meseCorrente < 0) { meseCorrente = 11; annoCorrente--; }
@@ -151,7 +147,7 @@ function render() {
     } else {
       const wrap = creaEl('div', 'torta-wrap');
       const canvas = document.createElement('canvas');
-      canvas.id = 'tortaCanvas'; canvas.width = 180; canvas.height = 180;
+      canvas.id = 'tortaCanvas'; canvas.width = 200; canvas.height = 175;
       const leg = creaEl('div', ''); leg.id = 'legenda'; leg.style.width = '100%'; leg.style.marginTop = '12px';
       wrap.appendChild(canvas); wrap.appendChild(leg);
       cardTorta.appendChild(wrap);
@@ -162,7 +158,7 @@ function render() {
     const ultimi = movMese.slice().reverse().slice(0, 5);
     if (!ultimi.length) app.appendChild(creaEl('div', '', '<span style="color:var(--sub);font-size:14px;">Nessun movimento.</span>'));
     ultimi.forEach(m => app.appendChild(creaMovEl(m)));
-    if (uscite > 0) disegnaTorta(perCat, uscite);
+    if (uscite > 0) disegnaTorta3D(perCat, uscite);
 
   } else if (tab === 'movimenti') {
     app.appendChild(creaEl('div', '', `<div style="font-weight:700;margin-bottom:10px;">Tutti i movimenti (${state.movimenti.length})</div>`));
@@ -227,26 +223,58 @@ function creaMovEl(m) {
   return creaEl('div', 'mov-item',
     `<div><strong>${ico} ${m.tipo === 'Giroconto' ? 'Giroconto' : m.categoria}</strong>
      <div style="font-size:12px;color:var(--sub);">${m.note || ''} • ${m.data}</div></div>
-     <div style="display:flex;align-items:center;gap:8px;">
-       <strong style="color:${col};">${seg}${fmt(Number(m.importo))}</strong>
+     <div style="display:flex;align-items:center;gap:4px;">
+       <strong style="color:${col};margin-right:4px;">${seg}${fmt(Number(m.importo))}</strong>
+       <button class="icon-btn" style="font-size:14px;" onclick="apriModal('${m.id}')">✏️</button>
        <button class="icon-btn" style="font-size:14px;" onclick="eliminaMov('${m.id}')">🗑️</button>
      </div>`
   );
 }
 
-function disegnaTorta(perCat, totale) {
+function scurisciHex(hex, fattore) {
+  const n = parseInt(hex.replace('#', ''), 16);
+  const r = Math.round(((n >> 16) & 255) * fattore);
+  const g = Math.round(((n >> 8) & 255) * fattore);
+  const b = Math.round((n & 255) * fattore);
+  return `rgb(${r},${g},${b})`;
+}
+
+function disegnaTorta3D(perCat, totale) {
   const canvas = document.getElementById('tortaCanvas');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
   const entries = Object.entries(perCat).sort((a, b) => b[1] - a[1]);
-  let start = -Math.PI / 2;
+  const cx = 100, rx = 86, ry = 58, spessore = 20;
+
+  for (let y = spessore; y >= 1; y--) {
+    let start = -Math.PI / 2;
+    entries.forEach(([cat, val], i) => {
+      const sweep = (val / totale) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, 72 + y);
+      ctx.ellipse(cx, 72 + y, rx, ry, 0, start, start + sweep);
+      ctx.closePath();
+      ctx.fillStyle = scurisciHex(PALETTE[i % PALETTE.length], 0.62);
+      ctx.fill();
+      start += sweep;
+    });
+  }
+
+  let startTop = -Math.PI / 2;
   entries.forEach(([cat, val], i) => {
     const sweep = (val / totale) * Math.PI * 2;
-    ctx.beginPath(); ctx.moveTo(90, 90); ctx.arc(90, 90, 82, start, start + sweep); ctx.closePath();
-    ctx.fillStyle = PALETTE[i % PALETTE.length]; ctx.fill();
-    ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
-    start += sweep;
+    ctx.beginPath();
+    ctx.moveTo(cx, 72);
+    ctx.ellipse(cx, 72, rx, ry, 0, startTop, startTop + sweep);
+    ctx.closePath();
+    ctx.fillStyle = PALETTE[i % PALETTE.length];
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    startTop += sweep;
   });
+
   const leg = document.getElementById('legenda');
   entries.forEach(([cat, val], i) => {
     const perc = Math.round((val / totale) * 100);
@@ -260,20 +288,38 @@ function disegnaTorta(perCat, totale) {
   });
 }
 
-function apriModal() {
-  if (!puoInserire()) { sbloccaConCodice(); return; }
+function apriModal(editId) {
+  idModifica = editId || null;
+  if (!idModifica && !puoInserire()) { sbloccaConCodice(); return; }
   aggiornaSelectCategorie();
   const sel = document.getElementById('cat');
   sel.onchange = () => { if (sel.value === '__NUOVA__') { sel.value = state.categorie[0].nome; creaCategoriaRapida(); } };
   const optConti = state.conti.map(c => `<option value="${c.id}">🏦 ${c.nome}</option>`).join('');
   document.getElementById('contoDa').innerHTML = optConti;
   document.getElementById('contoA').innerHTML = optConti;
-  document.getElementById('dataMov').value = new Date().toISOString().split('T')[0];
-  document.getElementById('imp').value = '';
-  document.getElementById('note').value = '';
+
+  const titolo = document.querySelector('#modal strong');
+  if (idModifica) {
+    const m = state.movimenti.find(x => x.id === idModifica);
+    if (titolo) titolo.textContent = 'Modifica Movimento';
+    setTipo(m.tipo);
+    document.getElementById('imp').value = m.importo;
+    if (m.tipo !== 'Giroconto') document.getElementById('cat').value = m.categoria;
+    document.getElementById('contoDa').value = m.contoDa;
+    if (m.contoA) document.getElementById('contoA').value = m.contoA;
+    document.getElementById('note').value = m.note || '';
+    document.getElementById('dataMov').value = m.data;
+  } else {
+    if (titolo) titolo.textContent = 'Nuovo Movimento';
+    setTipo('Uscita');
+    document.getElementById('imp').value = '';
+    document.getElementById('note').value = '';
+    document.getElementById('dataMov').value = new Date().toISOString().split('T')[0];
+  }
   document.getElementById('modal').classList.add('open');
 }
-function chiudiModal() { document.getElementById('modal').classList.remove('open'); }
+
+function chiudiModal() { idModifica = null; document.getElementById('modal').classList.remove('open'); }
 function setTipo(t) {
   tipoSelezionato = t;
   ['tUscita','tEntrata','tGiro'].forEach(id => document.getElementById(id).classList.remove('sel'));
@@ -283,19 +329,29 @@ function setTipo(t) {
   document.getElementById('cat').style.display = t === 'Giroconto' ? 'none' : 'block';
   document.getElementById('contoA').style.display = t === 'Giroconto' ? 'block' : 'none';
 }
+
 function salvaMovimento() {
   const imp = parseFloat(document.getElementById('imp').value);
   if (!imp || imp <= 0) return alert('Inserisci un importo valido');
-  state.movimenti.push({
-    id: 'm' + Date.now(), tipo: tipoSelezionato, importo: imp,
+  const dati = {
+    id: idModifica || ('m' + Date.now()),
+    tipo: tipoSelezionato,
+    importo: imp,
     categoria: document.getElementById('cat').value,
     contoDa: document.getElementById('contoDa').value,
     contoA: document.getElementById('contoA').value,
     note: document.getElementById('note').value,
     data: document.getElementById('dataMov').value
-  });
+  };
+  if (idModifica) {
+    const idx = state.movimenti.findIndex(x => x.id === idModifica);
+    if (idx >= 0) state.movimenti[idx] = dati;
+  } else {
+    state.movimenti.push(dati);
+  }
   salvaState(); chiudiModal(); render();
 }
+
 function eliminaMov(id) {
   if (!confirm('Eliminare questo movimento?')) return;
   state.movimenti = state.movimenti.filter(m => m.id !== id);
