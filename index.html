@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Le Mie Spese" />
+  <meta name="theme-color" content="#1565C0" />
+  <link rel="apple-touch-icon" href="icon.png" />
+  <link rel="manifest" href="manifest.json" />
+  <title>Le Mie Spese</title>
+  <style>
+    :root {
+      --bg: #F4F6FA; --card: #FFFFFF; --text: #1A1A2E; --sub: #6B7280;
+      --primary: #1565C0; --green: #2E7D32; --red: #C62828; --border: #E5E7EB;
+    }
+    body.dark {
+      --bg: #121218; --card: #1E1E2A; --text: #F3F4F6; --sub: #9CA3AF;
+      --primary: #42A5F5; --green: #66BB6A; --red: #EF5350; --border: #2E2E3E;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding-bottom: 85px; }
+    header {
+      position: sticky; top: 0; z-index: 10; background: var(--card);
+      padding: calc(env(safe-area-inset-top) + 12px) 16px 12px;
+      display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid var(--border);
+    }
+    .pat-label { font-size: 10px; color: var(--sub); font-weight: 700; }
+    .pat-val { font-size: 22px; font-weight: 800; color: var(--text); }
+    .btn-3d {
+      background: linear-gradient(180deg, #1E88E5, #1565C0); color: #fff; border: none;
+      border-radius: 12px; padding: 10px 16px; font-weight: 700; font-size: 14px;
+      box-shadow: 0 4px 0 #0D47A1; cursor: pointer;
+    }
+    .icon-btn { background: none; border: none; font-size: 20px; cursor: pointer; color: var(--text); padding: 6px; }
+    .container { max-width: 540px; margin: 0 auto; padding: 14px; }
+    .card {
+      background: var(--card); border-radius: 16px; padding: 16px; margin-bottom: 14px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.05); border: 1px solid var(--border);
+    }
+    .mese-bar { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 16px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    .box-in { background: rgba(46,125,50,0.12); border-radius: 14px; padding: 12px; }
+    .box-out { background: rgba(198,40,40,0.12); border-radius: 14px; padding: 12px; }
+    .box-in .lbl, .box-in .val { color: var(--green); font-weight: 800; }
+    .box-out .lbl, .box-out .val { color: var(--red); font-weight: 800; }
+    .lbl { font-size: 12px; } .val { font-size: 18px; margin-top: 4px; }
+    .torta-wrap { display: flex; flex-direction: column; align-items: center; }
+    .legenda-row { display: flex; align-items: center; width: 100%; padding: 6px 0; font-size: 14px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; flex-shrink: 0; }
+    .mov-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px; background: var(--card); border-radius: 14px; margin-bottom: 8px;
+      border: 1px solid var(--border);
+    }
+    nav {
+      position: fixed; bottom: 0; left: 0; right: 0; background: var(--card);
+      border-top: 1px solid var(--border); display: flex; justify-content: space-around;
+      padding: 8px 0 calc(env(safe-area-inset-bottom) + 8px); z-index: 10;
+    }
+    nav button { background: none; border: none; color: var(--sub); font-size: 11px; font-weight: 600; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+    nav button.active { color: var(--primary); }
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: none;
+      align-items: flex-end; justify-content: center; z-index: 20;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      background: var(--card); width: 100%; max-width: 540px; border-radius: 20px 20px 0 0;
+      padding: 20px 16px calc(env(safe-area-inset-bottom) + 20px);
+    }
+    input, select {
+      width: 100%; padding: 12px; margin: 6px 0 12px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 15px;
+    }
+    .tipo-tabs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+    .tipo-btn { padding: 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-weight: 700; }
+    .tipo-btn.sel { background: var(--primary); color: #fff; border-color: var(--primary); }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <div class="pat-label">PATRIMONIO</div>
+      <div class="pat-val" id="patrimonio">0,00 €</div>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;">
+      <button class="icon-btn" id="btnTema" onclick="toggleTema()">🌙</button>
+      <button class="btn-3d" onclick="apriModal()">+ Nuovo</button>
+    </div>
+  </header>
+  <div class="container" id="app"></div>
+  <nav>
+    <button class="active" onclick="cambiaTab('riepilogo', this)"><span>📊</span>Riepilogo</button>
+    <button onclick="cambiaTab('movimenti', this)"><span>🧾</span>Movimenti</button>
+    <button onclick="cambiaTab('conti', this)"><span>🏦</span>Conti</button>
+    <button onclick="cambiaTab('altro', this)"><span>⚙️</span>Altro</button>
+  </nav>
+  <div class="modal-bg" id="modal">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <strong>Nuovo Movimento</strong>
+        <button class="icon-btn" onclick="chiudiModal()">✕</button>
+      </div>
+      <div class="tipo-tabs">
+        <button class="tipo-btn sel" id="tUscita" onclick="setTipo('Uscita')">Uscita</button>
+        <button class="tipo-btn" id="tEntrata" onclick="setTipo('Entrata')">Entrata</button>
+        <button class="tipo-btn" id="tGiro" onclick="setTipo('Giroconto')">Giroconto</button>
+      </div>
+      <input type="number" id="imp" step="0.01" placeholder="Importo (€) es. 25.50" />
+      <select id="cat"></select>
+      <select id="contoDa"></select>
+      <select id="contoA" style="display:none;"></select>
+      <input type="text" id="note" placeholder="Descrizione / Note (facoltativo)" />
+      <input type="date" id="dataMov" />
+      <button class="btn-3d" style="width:100%;padding:14px;" onclick="salvaMovimento()">Salva Movimento</button>
+    </div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

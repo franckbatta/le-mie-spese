@@ -1,0 +1,15 @@
+{
+  "name": "Le Mie Spese: Grafici",
+  "short_name": "Le Mie Spese",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#1565C0",
+  "theme_color": "#1565C0",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
