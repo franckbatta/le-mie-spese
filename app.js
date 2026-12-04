@@ -72,6 +72,24 @@ function creaEl(tag, cls, html) {
   if (html !== undefined) el.innerHTML = html;
   return el;
 }
+
+function creaCategoriaRapida() {
+  const nome = prompt('Nome nuova voce/categoria (es. Palestra, Auto, Regali):');
+  if (!nome || !nome.trim()) return;
+  const icona = prompt('Inserisci una emoji per "' + nome.trim() + '" (oppure lascia vuoto per 📌):') || '📌';
+  state.categorie.push({ nome: nome.trim(), icona: icona.trim() || '📌' });
+  salvaState();
+  aggiornaSelectCategorie(nome.trim());
+  render();
+}
+
+function aggiornaSelectCategorie(selezionaNome) {
+  const sel = document.getElementById('cat');
+  if (!sel) return;
+  sel.innerHTML = state.categorie.map(c => `<option value="${c.nome}">${c.icona} ${c.nome}</option>`).join('') +
+    `<option value="__NUOVA__">➕ Crea nuova voce...</option>`;
+  if (selezionaNome) sel.value = selezionaNome;
+}
 function render() {
   const saldi = calcolaSaldi();
   const pat = Object.values(saldi).reduce((a, b) => a + b, 0);
@@ -147,20 +165,28 @@ function render() {
     addBox.append(inNome, inSaldo, btn);
     app.appendChild(addBox);
   } else if (tab === 'altro') {
+    const catBox = creaEl('div', 'card', '<strong>+ Nuova Voce / Categoria</strong>');
+    const inIco = creaEl('input'); inIco.id = 'nuovaCatIcona'; inIco.placeholder = 'Emoji (es. ✈️, 🐶, 🏋️)';
+    const inCat = creaEl('input'); inCat.id = 'nuovaCatNome'; inCat.placeholder = 'Nome nuova voce';
+    const btnCat = creaEl('button', 'btn-3d', 'Aggiungi Voce'); btnCat.style.width = '100%'; btnCat.onclick = aggiungiCat;
+    catBox.append(inIco, inCat, btnCat);
+
+    const listaCat = creaEl('div', 'card', '<strong>Voci Attive</strong><div style="margin-top:8px;"></div>');
+    state.categorie.forEach((c, idx) => {
+      listaCat.appendChild(creaEl('div', 'legenda-row',
+        `<span style="flex:1;">${c.icona} ${c.nome}</span>
+         <button class="icon-btn" style="font-size:14px;" onclick="eliminaCat(${idx})">🗑️</button>`
+      ));
+    });
+
     const expBox = creaEl('div', 'card',
       `<strong>Esporta Dati</strong>
        <p style="font-size:13px;color:var(--sub);">Scarica i movimenti in formato CSV per Excel.</p>
        <button class="btn-3d" style="width:100%;" onclick="esportaCSV()">📥 Esporta CSV</button>`
     );
-    const catBox = creaEl('div', 'card', '<strong>+ Nuova Categoria</strong>');
-    const inIco = creaEl('input'); inIco.id = 'nuovaCatIcona'; inIco.placeholder = 'Emoji (es. ✈️)';
-    const inCat = creaEl('input'); inCat.id = 'nuovaCatNome'; inCat.placeholder = 'Nome categoria';
-    const btnCat = creaEl('button', 'btn-3d', 'Aggiungi Categoria'); btnCat.style.width = '100%'; btnCat.onclick = aggiungiCat;
-    catBox.append(inIco, inCat, btnCat);
-    app.append(expBox, catBox);
+    app.append(catBox, listaCat, expBox);
   }
 }
-
 function creaMovEl(m) {
   const catObj = state.categorie.find(c => c.nome === m.categoria);
   const ico = m.tipo === 'Giroconto' ? '🔄' : (catObj ? catObj.icona : '📌');
@@ -203,7 +229,14 @@ function disegnaTorta(perCat, totale) {
 }
 
 function apriModal() {
-  document.getElementById('cat').innerHTML = state.categorie.map(c => `<option value="${c.nome}">${c.icona} ${c.nome}</option>`).join('');
+  aggiornaSelectCategorie();
+  const sel = document.getElementById('cat');
+  sel.onchange = () => {
+    if (sel.value === '__NUOVA__') {
+      sel.value = state.categorie[0].nome;
+      creaCategoriaRapida();
+    }
+  };
   const optConti = state.conti.map(c => `<option value="${c.id}">🏦 ${c.nome}</option>`).join('');
   document.getElementById('contoDa').innerHTML = optConti;
   document.getElementById('contoA').innerHTML = optConti;
@@ -252,6 +285,12 @@ function aggiungiCat() {
   const nome = document.getElementById('nuovaCatNome').value.trim();
   if (!nome) return;
   state.categorie.push({ nome, icona });
+  salvaState(); render();
+}
+function eliminaCat(idx) {
+  if (state.categorie.length <= 1) return alert('Deve restare almeno una voce.');
+  if (!confirm('Eliminare questa voce?')) return;
+  state.categorie.splice(idx, 1);
   salvaState(); render();
 }
 function esportaCSV() {
