@@ -1,3 +1,7 @@
+const CODICE_PRO = 'SPESE1966'; // <-- Puoi cambiare qui il tuo codice segreto
+const GIORNI_PROVA = 14;
+const MAX_MOV_FREE = 10;
+
 const PALETTE = ['#1E88E5','#FF7043','#8E24AA','#E53935','#00ACC1','#FFB300','#D81B60','#43A047','#5E35B1'];
 const MESI = ['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
 
@@ -17,8 +21,11 @@ let state = JSON.parse(localStorage.getItem('lemiespese_pwa')) || {
     { nome: 'Altro', icona: '📌' }
   ],
   movimenti: [],
-  dark: false
+  dark: false,
+  primoAvvio: Date.now(),
+  pro: false
 };
+if (!state.primoAvvio) { state.primoAvvio = Date.now(); localStorage.setItem('lemiespese_pwa', JSON.stringify(state)); }
 
 let tab = 'riepilogo';
 let meseCorrente = new Date().getMonth();
@@ -29,6 +36,25 @@ if (state.dark) document.body.classList.add('dark');
 document.getElementById('btnTema').textContent = state.dark ? '☀️' : '🌙';
 
 function salvaState() { localStorage.setItem('lemiespese_pwa', JSON.stringify(state)); }
+function giorniRimasti() {
+  const passati = Math.floor((Date.now() - state.primoAvvio) / (1000 * 60 * 60 * 24));
+  return Math.max(0, GIORNI_PROVA - passati);
+}
+function puoInserire() {
+  return state.pro || (giorniRimasti() > 0 && state.movimenti.length < MAX_MOV_FREE);
+}
+function sbloccaConCodice(inputId) {
+  const el = document.getElementById(inputId);
+  const val = (el ? el.value : prompt('Inserisci il codice di attivazione:') || '').trim().toUpperCase();
+  if (val === CODICE_PRO) {
+    state.pro = true;
+    salvaState();
+    alert('✅ Versione Completa sbloccata per sempre!');
+    render();
+  } else if (val) {
+    alert('❌ Codice non valido.');
+  }
+}
 function toggleTema() {
   state.dark = !state.dark;
   document.body.classList.toggle('dark', state.dark);
@@ -58,31 +84,25 @@ function cambiaMese(delta) {
   if (meseCorrente > 11) { meseCorrente = 0; annoCorrente++; }
   render();
 }
-
 function cambiaTab(t, btn) {
   tab = t;
   document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
   render();
 }
-
 function creaEl(tag, cls, html) {
   const el = document.createElement(tag);
   if (cls) el.className = cls;
   if (html !== undefined) el.innerHTML = html;
   return el;
 }
-
 function creaCategoriaRapida() {
-  const nome = prompt('Nome nuova voce/categoria (es. Palestra, Auto, Regali):');
+  const nome = prompt('Nome nuova voce/categoria:');
   if (!nome || !nome.trim()) return;
-  const icona = prompt('Inserisci una emoji per "' + nome.trim() + '" (oppure lascia vuoto per 📌):') || '📌';
+  const icona = prompt('Emoji per "' + nome.trim() + '" (vuoto = 📌):') || '📌';
   state.categorie.push({ nome: nome.trim(), icona: icona.trim() || '📌' });
-  salvaState();
-  aggiornaSelectCategorie(nome.trim());
-  render();
+  salvaState(); aggiornaSelectCategorie(nome.trim()); render();
 }
-
 function aggiornaSelectCategorie(selezionaNome) {
   const sel = document.getElementById('cat');
   if (!sel) return;
@@ -116,7 +136,6 @@ function render() {
        <span>${MESI[meseCorrente]} ${annoCorrente}</span>
        <button class="icon-btn" onclick="cambiaMese(1)">▶</button>`
     ));
-
     app.appendChild(creaEl('div', 'grid-2',
       `<div class="box-in"><div class="lbl">↓ ENTRATE</div><div class="val">${fmt(entrate)}</div></div>
        <div class="box-out"><div class="lbl">↑ USCITE</div><div class="val">${fmt(uscite)}</div></div>`
@@ -127,7 +146,6 @@ function render() {
          <span>SPESE PER CATEGORIA</span><span style="color:var(--sub)">Totale: ${fmt(uscite)}</span>
        </div>`
     );
-
     if (uscite <= 0) {
       cardTorta.appendChild(creaEl('div', '', '<span style="color:var(--sub);font-size:14px;">Nessuna uscita in questo mese.</span>'));
     } else {
@@ -144,11 +162,12 @@ function render() {
     const ultimi = movMese.slice().reverse().slice(0, 5);
     if (!ultimi.length) app.appendChild(creaEl('div', '', '<span style="color:var(--sub);font-size:14px;">Nessun movimento.</span>'));
     ultimi.forEach(m => app.appendChild(creaMovEl(m)));
-
     if (uscite > 0) disegnaTorta(perCat, uscite);
+
   } else if (tab === 'movimenti') {
     app.appendChild(creaEl('div', '', `<div style="font-weight:700;margin-bottom:10px;">Tutti i movimenti (${state.movimenti.length})</div>`));
     state.movimenti.slice().reverse().forEach(m => app.appendChild(creaMovEl(m)));
+
   } else if (tab === 'conti') {
     state.conti.forEach(c => {
       app.appendChild(creaEl('div', 'card',
@@ -164,7 +183,20 @@ function render() {
     const btn = creaEl('button', 'btn-3d', 'Aggiungi Conto'); btn.style.width = '100%'; btn.onclick = aggiungiConto;
     addBox.append(inNome, inSaldo, btn);
     app.appendChild(addBox);
+
   } else if (tab === 'altro') {
+    const licBox = creaEl('div', 'card', state.pro
+      ? `<strong>✅ Versione Completa Attiva</strong><div style="font-size:13px;color:var(--sub);margin-top:4px;">Tutte le funzioni sbloccate senza limiti.</div>`
+      : `<strong>🔒 Licenza Prova (${giorniRimasti()} gg / ${Math.max(0, MAX_MOV_FREE - state.movimenti.length)} mov. rimasti)</strong>
+         <p style="font-size:13px;color:var(--sub);">Inserisci il codice di attivazione per sbloccare l'app senza limiti.</p>`
+    );
+    if (!state.pro) {
+      const inCod = creaEl('input'); inCod.id = 'codiceInput'; inCod.placeholder = 'Inserisci codice di sblocco';
+      const btnCod = creaEl('button', 'btn-3d', '🔓 Sblocca Versione Completa');
+      btnCod.style.width = '100%'; btnCod.onclick = () => sbloccaConCodice('codiceInput');
+      licBox.append(inCod, btnCod);
+    }
+
     const catBox = creaEl('div', 'card', '<strong>+ Nuova Voce / Categoria</strong>');
     const inIco = creaEl('input'); inIco.id = 'nuovaCatIcona'; inIco.placeholder = 'Emoji (es. ✈️, 🐶, 🏋️)';
     const inCat = creaEl('input'); inCat.id = 'nuovaCatNome'; inCat.placeholder = 'Nome nuova voce';
@@ -184,7 +216,7 @@ function render() {
        <p style="font-size:13px;color:var(--sub);">Scarica i movimenti in formato CSV per Excel.</p>
        <button class="btn-3d" style="width:100%;" onclick="esportaCSV()">📥 Esporta CSV</button>`
     );
-    app.append(catBox, listaCat, expBox);
+    app.append(licBox, catBox, listaCat, expBox);
   }
 }
 function creaMovEl(m) {
@@ -229,14 +261,10 @@ function disegnaTorta(perCat, totale) {
 }
 
 function apriModal() {
+  if (!puoInserire()) { sbloccaConCodice(); return; }
   aggiornaSelectCategorie();
   const sel = document.getElementById('cat');
-  sel.onchange = () => {
-    if (sel.value === '__NUOVA__') {
-      sel.value = state.categorie[0].nome;
-      creaCategoriaRapida();
-    }
-  };
+  sel.onchange = () => { if (sel.value === '__NUOVA__') { sel.value = state.categorie[0].nome; creaCategoriaRapida(); } };
   const optConti = state.conti.map(c => `<option value="${c.id}">🏦 ${c.nome}</option>`).join('');
   document.getElementById('contoDa').innerHTML = optConti;
   document.getElementById('contoA').innerHTML = optConti;
@@ -274,6 +302,7 @@ function eliminaMov(id) {
   salvaState(); render();
 }
 function aggiungiConto() {
+  if (!puoInserire()) { sbloccaConCodice(); return; }
   const nome = document.getElementById('nuovoContoNome').value.trim();
   const saldo = parseFloat(document.getElementById('nuovoContoSaldo').value) || 0;
   if (!nome) return;
@@ -294,6 +323,7 @@ function eliminaCat(idx) {
   salvaState(); render();
 }
 function esportaCSV() {
+  if (!state.pro) { sbloccaConCodice(); return; }
   const righe = ['Data;Tipo;Categoria;Importo;Note', ...state.movimenti.map(m => `${m.data};${m.tipo};${m.categoria};${m.importo};${m.note}`)];
   const blob = new Blob([righe.join('\n')], { type: 'text/csv;charset=utf-8;' });
   const a = document.createElement('a');
