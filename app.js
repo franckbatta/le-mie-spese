@@ -108,20 +108,25 @@ function aggiornaSelectCategorie(selezionaNome) {
 }
 function render() {
   const saldi = calcolaSaldi();
-  const pat = Object.values(saldi).reduce((a, b) => a + b, 0);
-  document.getElementById('patrimonio').textContent = fmt(pat);
-
   const movMese = state.movimenti.filter(m => {
     const d = new Date(m.data);
     return d.getMonth() === meseCorrente && d.getFullYear() === annoCorrente;
   });
 
+  const entrateMese = movMese.filter(m => m.tipo === 'Entrata').reduce((a, b) => a + Number(b.importo), 0);
+  const usciteMese = movMese.filter(m => m.tipo === 'Uscita').reduce((a, b) => a + Number(b.importo), 0);
+  const saldoMese = entrateMese - usciteMese;
+
+  const lblPat = document.querySelector('.pat-label');
+  if (lblPat) lblPat.textContent = 'SALDO ' + MESI[meseCorrente].toUpperCase();
+  const elPat = document.getElementById('patrimonio');
+  elPat.textContent = (saldoMese > 0 ? '+' : '') + fmt(saldoMese);
+  elPat.style.color = saldoMese >= 0 ? 'var(--green)' : 'var(--red)';
+
   const app = document.getElementById('app');
   app.innerHTML = '';
 
   if (tab === 'riepilogo') {
-    const entrate = movMese.filter(m => m.tipo === 'Entrata').reduce((a, b) => a + Number(b.importo), 0);
-    const uscite = movMese.filter(m => m.tipo === 'Uscita').reduce((a, b) => a + Number(b.importo), 0);
     const perCat = {};
     movMese.filter(m => m.tipo === 'Uscita').forEach(m => {
       perCat[m.categoria] = (perCat[m.categoria] || 0) + Number(m.importo);
@@ -133,16 +138,16 @@ function render() {
        <button class="icon-btn" onclick="cambiaMese(1)">▶</button>`
     ));
     app.appendChild(creaEl('div', 'grid-2',
-      `<div class="box-in"><div class="lbl">↓ ENTRATE</div><div class="val">${fmt(entrate)}</div></div>
-       <div class="box-out"><div class="lbl">↑ USCITE</div><div class="val">${fmt(uscite)}</div></div>`
+      `<div class="box-in"><div class="lbl">↓ ENTRATE</div><div class="val">${fmt(entrateMese)}</div></div>
+       <div class="box-out"><div class="lbl">↑ USCITE</div><div class="val">${fmt(usciteMese)}</div></div>`
     ));
 
     const cardTorta = creaEl('div', 'card',
       `<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:12px;">
-         <span>SPESE PER CATEGORIA</span><span style="color:var(--sub)">Totale: ${fmt(uscite)}</span>
+         <span>SPESE PER CATEGORIA</span><span style="color:var(--sub)">Totale: ${fmt(usciteMese)}</span>
        </div>`
     );
-    if (uscite <= 0) {
+    if (usciteMese <= 0) {
       cardTorta.appendChild(creaEl('div', '', '<span style="color:var(--sub);font-size:14px;">Nessuna uscita in questo mese.</span>'));
     } else {
       const wrap = creaEl('div', 'torta-wrap');
@@ -156,19 +161,39 @@ function render() {
 
     app.appendChild(creaEl('div', '', '<div style="font-size:13px;font-weight:700;margin:12px 0 8px;">ULTIMI MOVIMENTI</div>'));
     const ultimi = movMese.slice().reverse().slice(0, 5);
-    if (!ultimi.length) app.appendChild(creaEl('div', '', '<span style="color:var(--sub);font-size:14px;">Nessun movimento.</span>'));
+    if (!ultimi.length) app.appendChild(creaEl('div', '', '<span style="color:var(--sub);font-size:14px;">Nessun movimento in questo mese.</span>'));
     ultimi.forEach(m => app.appendChild(creaMovEl(m)));
-    if (uscite > 0) disegnaTorta3D(perCat, uscite);
+    if (usciteMese > 0) disegnaTorta3D(perCat, usciteMese);
 
   } else if (tab === 'movimenti') {
-    app.appendChild(creaEl('div', '', `<div style="font-weight:700;margin-bottom:10px;">Tutti i movimenti (${state.movimenti.length})</div>`));
-    state.movimenti.slice().reverse().forEach(m => app.appendChild(creaMovEl(m)));
+    app.appendChild(creaEl('div', 'card mese-bar',
+      `<button class="icon-btn" onclick="cambiaMese(-1)">◀</button>
+       <span>${MESI[meseCorrente]} ${annoCorrente}</span>
+       <button class="icon-btn" onclick="cambiaMese(1)">▶</button>`
+    ));
+    app.appendChild(creaEl('div', 'grid-2',
+      `<div class="box-in"><div class="lbl">↓ ENTRATE MESE</div><div class="val">${fmt(entrateMese)}</div></div>
+       <div class="box-out"><div class="lbl">↑ USCITE MESE</div><div class="val">${fmt(usciteMese)}</div></div>`
+    ));
+    app.appendChild(creaEl('div', '', `<div style="font-weight:700;margin-bottom:10px;">Movimenti di ${MESI[meseCorrente]} (${movMese.length})</div>`));
+    if (!movMese.length) {
+      app.appendChild(creaEl('div', '', '<span style="color:var(--sub);font-size:14px;">Nessun movimento in questo mese.</span>'));
+    } else {
+      movMese.slice().reverse().forEach(m => app.appendChild(creaMovEl(m)));
+    }
 
   } else if (tab === 'conti') {
+    const patTot = Object.values(saldi).reduce((a, b) => a + b, 0);
+    app.appendChild(creaEl('div', 'card',
+      `<div style="display:flex;justify-content:space-between;align-items:center;">
+         <div><strong>💰 Patrimonio Complessivo</strong><div style="font-size:12px;color:var(--sub);">Tutti i mesi e conti</div></div>
+         <strong style="font-size:18px;">${fmt(patTot)}</strong>
+       </div>`
+    ));
     state.conti.forEach(c => {
       app.appendChild(creaEl('div', 'card',
         `<div style="display:flex;justify-content:space-between;align-items:center;">
-           <div><strong>🏦 ${c.nome}</strong><div style="font-size:12px;color:var(--sub);">Saldo attuale</div></div>
+           <div><strong>🏦 ${c.nome}</strong><div style="font-size:12px;color:var(--sub);">Saldo conto</div></div>
            <strong style="font-size:18px;">${fmt(saldi[c.id] || 0)}</strong>
          </div>`
       ));
@@ -215,18 +240,19 @@ function render() {
     app.append(licBox, catBox, listaCat, expBox);
   }
 }
+
 function creaMovEl(m) {
   const catObj = state.categorie.find(c => c.nome === m.categoria);
   const ico = m.tipo === 'Giroconto' ? '🔄' : (catObj ? catObj.icona : '📌');
   const col = m.tipo === 'Entrata' ? 'var(--green)' : (m.tipo === 'Uscita' ? 'var(--red)' : 'var(--primary)');
   const seg = m.tipo === 'Entrata' ? '+' : (m.tipo === 'Uscita' ? '-' : '');
   return creaEl('div', 'mov-item',
-    `<div><strong>${ico} ${m.tipo === 'Giroconto' ? 'Giroconto' : m.categoria}</strong>
+    `<div style="flex:1;min-width:0;padding-right:8px;"><strong>${ico} ${m.tipo === 'Giroconto' ? 'Giroconto' : m.categoria}</strong>
      <div style="font-size:12px;color:var(--sub);">${m.note || ''} • ${m.data}</div></div>
-     <div style="display:flex;align-items:center;gap:4px;">
-       <strong style="color:${col};margin-right:4px;">${seg}${fmt(Number(m.importo))}</strong>
-       <button class="icon-btn" style="font-size:14px;" onclick="apriModal('${m.id}')">✏️</button>
-       <button class="icon-btn" style="font-size:14px;" onclick="eliminaMov('${m.id}')">🗑️</button>
+     <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+       <strong style="color:${col};margin-right:4px;white-space:nowrap;">${seg}${fmt(Number(m.importo))}</strong>
+       <button class="icon-btn" style="font-size:14px;padding:4px;" onclick="apriModal('${m.id}')">✏️</button>
+       <button class="icon-btn" style="font-size:14px;padding:4px;" onclick="eliminaMov('${m.id}')">🗑️</button>
      </div>`
   );
 }
@@ -385,4 +411,6 @@ function esportaCSV() {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = 'le_mie_spese.csv'; a.click();
 }
+render();
+
 render();
