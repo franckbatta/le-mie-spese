@@ -22,11 +22,16 @@ let state = JSON.parse(localStorage.getItem('lemiespese_pwa')) || {
     { nome: 'Altro', icona: '📌' }
   ],
   movimenti: [],
+  budgets: {},
+  programmi: [],
   dark: false,
   primoAvvio: Date.now(),
   pro: false
 };
-if (!state.primoAvvio) { state.primoAvvio = Date.now(); localStorage.setItem('lemiespese_pwa', JSON.stringify(state)); }
+if (!state.primoAvvio) state.primoAvvio = Date.now();
+if (!state.budgets) state.budgets = {};
+if (!state.programmi) state.programmi = [];
+localStorage.setItem('lemiespese_pwa', JSON.stringify(state));
 
 let tab = 'riepilogo';
 let meseCorrente = new Date().getMonth();
@@ -40,6 +45,7 @@ if (state.dark) document.body.classList.add('dark');
 document.getElementById('btnTema').textContent = state.dark ? '☀️' : '🌙';
 
 function salvaState() { localStorage.setItem('lemiespese_pwa', JSON.stringify(state)); }
+function chiaveMese() { return annoCorrente + '-' + String(meseCorrente + 1).padStart(2, '0'); }
 function giorniRimasti() {
   const passati = Math.floor((Date.now() - state.primoAvvio) / (1000 * 60 * 60 * 24));
   return Math.max(0, GIORNI_PROVA - passati);
@@ -162,6 +168,27 @@ function render() {
     app.appendChild(btnStat);
     app.appendChild(gridEu);
 
+    const scadMese = state.programmi.filter(p => {
+      const d = new Date(p.data);
+      return !p.eseguito && d.getMonth() === meseCorrente && d.getFullYear() === annoCorrente;
+    });
+    if (scadMese.length) {
+      const cardScad = creaEl('div', 'card');
+      cardScad.appendChild(creaEl('strong', '', '📅 Scadenze Programmate (' + scadMese.length + ')'));
+      scadMese.forEach(p => {
+        const r = creaEl('div', 'legenda-row');
+        r.style.marginTop = '6px';
+        const info = creaEl('span', '', p.nome + ' (' + p.data + ') • ' + fmt(p.importo));
+        info.style.cssText = 'flex:1;font-size:13px;';
+        const bOk = creaEl('button', 'btn-3d', '✅');
+        bOk.style.cssText = 'padding:5px 10px;font-size:12px;';
+        bOk.onclick = () => confermaProgramma(p.id);
+        r.append(info, bOk);
+        cardScad.appendChild(r);
+      });
+      app.appendChild(cardScad);
+    }
+
     const cardTorta = creaEl('div', 'card');
     const headT = creaEl('div');
     headT.style.cssText = 'display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:12px;';
@@ -195,8 +222,8 @@ function render() {
     }
     ultimi.forEach(m => app.appendChild(creaMovEl(m)));
     if (usciteMese > 0) disegnaTorta3D(perCat, usciteMese);
-  }
-  else if (tab === 'movimenti') {
+
+  } else if (tab === 'movimenti') {
     app.appendChild(barraMese);
     app.appendChild(gridEu);
 
@@ -233,7 +260,63 @@ function render() {
       filtrati.slice().reverse().forEach(m => app.appendChild(creaMovEl(m)));
     }
 
-  } else if (tab === 'conti') {
+  } else if (tab === 'budget') {
+    app.appendChild(barraMese);
+    const km = chiaveMese();
+    const bMese = state.budgets[km] || {};
+
+    const cardAdd = creaEl('div', 'card');
+    cardAdd.appendChild(creaEl('strong', '', '🎯 Imposta Budget Mensile'));
+    const selCat = creaEl('select'); selCat.id = 'bCat';
+    state.categorie.forEach(c => {
+      const o = creaEl('option', '', c.icona + ' ' + c.nome); o.value = c.nome; selCat.appendChild(o);
+    });
+    const inImp = creaEl('input'); inImp.id = 'bImp'; inImp.type = 'number'; inImp.placeholder = 'Limite mensile (€) es. 300';
+    const bSave = creaEl('button', 'btn-3d', 'Salva Budget'); bSave.style.width = '100%';
+    bSave.onclick = () => {
+      const cat = selCat.value;
+      const lim = parseFloat(inImp.value);
+      if (!lim || lim <= 0) return alert('Inserisci un limite valido.');
+      if (!state.budgets[km]) state.budgets[km] = {};
+      state.budgets[km][cat] = lim;
+      salvaState(); render();
+    };
+    cardAdd.append(selCat, inImp, bSave);
+    app.appendChild(cardAdd);
+
+    const voci = Object.entries(bMese);
+    if (!voci.length) {
+      const vuo = creaEl('div', 'card', 'Nessun budget impostato per ' + MESI[meseCorrente] + '.');
+      vuo.style.color = 'var(--sub)';
+      app.appendChild(vuo);
+    } else {
+      voci.forEach(([cat, lim]) => {
+        const speso = movMese.filter(m => m.tipo === 'Uscita' && m.categoria === cat).reduce((a, b) => a + Number(b.importo), 0);
+        const perc = Math.min(100, Math.round((speso / lim) * 100));
+        const over = speso > lim;
+        const ico = (state.categorie.find(c => c.nome === cat) || {}).icona || '📌';
+
+        const cItem = creaEl('div', 'card');
+        const top = creaEl('div'); top.style.cssText = 'display:flex;justify-content:space-between;align-items:center;';
+        const bDel = creaEl('button', 'icon-btn', '🗑️'); bDel.style.fontSize = '14px';
+        bDel.onclick = () => { delete state.budgets[km][cat]; salvaState(); render(); };
+        top.append(creaEl('strong', '', ico + ' ' + cat), bDel);
+
+        const info = creaEl('div', '', 'Speso: ' + fmt(speso) + ' / ' + fmt(lim) + (over ? ' (Sforato!)' : ' (Restano ' + fmt(lim - speso) + ')'));
+        info.style.cssText = 'font-size:13px;margin:6px 0;color:' + (over ? 'var(--red)' : 'var(--sub)');
+
+        const tr = creaEl('div', 'bar-track'); tr.style.height = '10px';
+        const fl = creaEl('div', over ? 'bar-fill-out' : 'bar-fill-in');
+        fl.style.width = perc + '%';
+        if (!over && perc >= 80) fl.style.background = '#FFB300';
+        tr.appendChild(fl);
+
+        cItem.append(top, info, tr);
+        app.appendChild(cItem);
+      });
+    }
+  }
+  else if (tab === 'conti') {
     const patTot = Object.values(saldi).reduce((a, b) => a + b, 0);
     const cPat = creaEl('div', 'card');
     cPat.style.cssText = 'display:flex;justify-content:space-between;align-items:center;';
@@ -278,6 +361,39 @@ function render() {
       licBox.append(creaEl('strong', '', '🔒 Licenza Prova (' + giorniRimasti() + ' gg / ' + Math.max(0, MAX_MOV_FREE - state.movimenti.length) + ' mov. rimasti)'), subFr, inCod, btnCod);
     }
 
+    // Pagamenti Programmati
+    const progBox = creaEl('div', 'card');
+    progBox.appendChild(creaEl('strong', '', '📅 Pagamenti Programmati'));
+    const pNome = creaEl('input'); pNome.placeholder = 'Descrizione (es. Affitto, Bolletta)';
+    const pImp = creaEl('input'); pImp.type = 'number'; pImp.placeholder = 'Importo (€)';
+    const pTipo = creaEl('select');
+    ['Uscita', 'Entrata'].forEach(t => { const o = creaEl('option', '', t); o.value = t; pTipo.appendChild(o); });
+    const pCat = creaEl('select');
+    state.categorie.forEach(c => { const o = creaEl('option', '', c.icona + ' ' + c.nome); o.value = c.nome; pCat.appendChild(o); });
+    const pConto = creaEl('select');
+    state.conti.forEach(c => { const o = creaEl('option', '', '🏦 ' + c.nome); o.value = c.id; pConto.appendChild(o); });
+    const pData = creaEl('input'); pData.type = 'date'; pData.value = new Date().toISOString().split('T')[0];
+    const bAddP = creaEl('button', 'btn-3d', '+ Aggiungi Scadenza'); bAddP.style.width = '100%';
+    bAddP.onclick = () => {
+      const imp = parseFloat(pImp.value);
+      if (!pNome.value.trim() || !imp || imp <= 0) return alert('Inserisci descrizione e importo.');
+      state.programmi.push({
+        id: 'p' + Date.now(), nome: pNome.value.trim(), importo: imp,
+        tipo: pTipo.value, categoria: pCat.value, contoDa: pConto.value, data: pData.value, eseguito: false
+      });
+      salvaState(); render();
+    };
+    progBox.append(pNome, pImp, pTipo, pCat, pConto, pData, bAddP);
+
+    state.programmi.filter(p => !p.eseguito).forEach(p => {
+      const r = creaEl('div', 'legenda-row'); r.style.marginTop = '8px';
+      const lbl = creaEl('span', '', p.nome + ' • ' + p.data + ' • ' + fmt(p.importo)); lbl.style.cssText = 'flex:1;font-size:13px;';
+      const bOk = creaEl('button', 'icon-btn', '✅'); bOk.onclick = () => confermaProgramma(p.id);
+      const bDel = creaEl('button', 'icon-btn', '🗑️'); bDel.onclick = () => { state.programmi = state.programmi.filter(x => x.id !== p.id); salvaState(); render(); };
+      r.append(lbl, bOk, bDel);
+      progBox.appendChild(r);
+    });
+
     const expBox = creaEl('div', 'card');
     const pExp = creaEl('p', '', 'Scarica i dati in Excel (CSV) oppure genera un report PDF stampabile del mese.');
     pExp.style.cssText = 'font-size:13px;color:var(--sub);';
@@ -313,8 +429,22 @@ function render() {
       listaCat.appendChild(r);
     });
 
-    app.append(licBox, expBox, bkpBox, catBox, listaCat);
+    app.append(licBox, progBox, expBox, bkpBox, catBox, listaCat);
   }
+}
+
+function confermaProgramma(id) {
+  if (!puoInserire()) { sbloccaConCodice(); return; }
+  const p = state.programmi.find(x => x.id === id);
+  if (!p) return;
+  state.movimenti.push({
+    id: 'm' + Date.now(), tipo: p.tipo, importo: p.importo,
+    categoria: p.categoria, contoDa: p.contoDa, contoA: '',
+    note: p.nome + ' (Programmato)', data: p.data
+  });
+  p.eseguito = true;
+  salvaState(); render();
+  alert('✅ Movimento "' + p.nome + '" registrato!');
 }
 function creaMovEl(m) {
   const catObj = state.categorie.find(c => c.nome === m.categoria);
@@ -401,8 +531,9 @@ function apriModalInfo(tipo) {
     const voci = [
       '🗓️ Saldo Mensile (< >): Il saldo in alto e le schede Riepilogo e Movimenti mostrano i dati del mese selezionato.',
       '📈 Statistiche e Trend Annuale: Confronta entrate, uscite e bilancio dei 12 mesi dell\'anno e le categorie principali.',
+      '🎯 Budget Mensile: Imposta limiti di spesa per categoria e controlla le barre di avanzamento.',
+      '📅 Pagamenti Programmati: Pianifica scadenze future e confermale con un clic.',
       '➕ Nuovo (+): Registra Uscite, Entrate o Giroconti tra conti.',
-      '🧾 Movimenti: Cerca nelle note o filtra per tipo; tocca ✏️ per modificare o 🗑️ per eliminare.',
       '💾 Backup & Esportazione: In Altro puoi salvare il backup JSON su iCloud Drive, esportare in CSV o stampare in PDF.',
       '🔒 Privacy 100% Offline: Tutti i dati restano salvati solo sul tuo dispositivo.'
     ];
@@ -484,7 +615,14 @@ function gestisciFileBackup(event) {
         alert('❌ File di backup non valido.'); return;
       }
       if (confirm('Ripristinare questo backup?\n• Conti: ' + dati.conti.length + '\n• Categorie: ' + dati.categorie.length + '\n• Movimenti: ' + dati.movimenti.length + '\n\nI dati attuali verranno sostituiti.')) {
-        state = { ...state, conti: dati.conti, categorie: dati.categorie, movimenti: dati.movimenti };
+        state = {
+          ...state,
+          conti: dati.conti,
+          categorie: dati.categorie,
+          movimenti: dati.movimenti,
+          budgets: dati.budgets || {},
+          programmi: dati.programmi || []
+        };
         salvaState(); render();
         alert('✅ Ripristino completato!');
       }
@@ -650,3 +788,5 @@ function eliminaCat(idx) {
 }
 
 render();
+
+
